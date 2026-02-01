@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PromptCloud AI | Görsel Oluşturucu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        .glass { background: rgba(30, 41, 59, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+        .ai-image { transition: all 0.5s ease; filter: brightness(0.8); }
+        .ai-image:hover { filter: brightness(1.1); transform: scale(1.02); }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans">
+
+    <nav class="glass sticky top-0 z-50 p-4 border-b border-indigo-500/20">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-purple-400">PROMPT-GEN</h1>
+            <div class="flex gap-4">
+                <button onclick="document.getElementById('gen-modal').classList.remove('hidden')" class="bg-purple-600 hover:bg-purple-500 px-5 py-2 rounded-full font-bold transition">🖼️ Görsel Yap</button>
+                <button onclick="document.getElementById('modal').classList.remove('hidden')" class="bg-indigo-600 hover:bg-indigo-500 px-5 py-2 rounded-full font-bold transition">+ Prompt Paylaş</button>
+            </div>
+        </div>
+    </nav>
+
+    <div id="gen-modal" class="hidden fixed inset-0 bg-black/90 flex items-center justify-center z-[100] p-4">
+        <div class="bg-slate-900 w-full max-w-2xl rounded-3xl p-8 border border-purple-500/30">
+            <h2 class="text-2xl font-bold mb-4">Yapay Zeka ile Görsel Üret</h2>
+            <div class="flex gap-2 mb-6">
+                <input id="img-prompt" type="text" placeholder="İngilizce yazarsan daha iyi olur (Örn: Cyberpunk city, neon lights)" class="flex-1 bg-slate-800 border border-slate-700 p-4 rounded-xl outline-none focus:border-purple-500">
+                <button onclick="generateImage()" class="bg-purple-600 px-8 py-4 rounded-xl font-bold hover:bg-purple-500">OLUŞTUR</button>
+            </div>
+            <div id="image-result" class="min-h-[300px] flex items-center justify-center border-2 border-dashed border-slate-700 rounded-2xl overflow-hidden">
+                <p class="text-slate-500 text-center p-10">Henüz görsel üretilmedi. Prompt yazıp 'Oluştur'a bas.</p>
+            </div>
+            <button onclick="document.getElementById('gen-modal').classList.add('hidden')" class="mt-6 text-slate-400 hover:text-white w-full text-center uppercase tracking-widest text-xs">Kapat</button>
+        </div>
+    </div>
+
+    <div id="modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-[100] p-4">
+        <div class="bg-slate-800 w-full max-w-md rounded-3xl p-8 border border-indigo-500/30">
+            <h2 class="text-xl font-bold mb-6">Prompt Paylaş</h2>
+            <input id="newTitle" type="text" placeholder="Başlık" class="w-full bg-slate-900 border border-slate-700 p-4 rounded-xl mb-4 outline-none">
+            <textarea id="newText" placeholder="Prompt..." class="w-full bg-slate-900 border border-slate-700 p-4 rounded-xl mb-6 h-32 outline-none"></textarea>
+            <div class="flex gap-3">
+                <button onclick="saveToDB()" class="flex-1 bg-indigo-600 py-4 rounded-xl font-bold">Yayınla</button>
+                <button onclick="document.getElementById('modal').classList.add('hidden')" class="flex-1 bg-slate-700 py-4 rounded-xl font-bold text-slate-300">İptal</button>
+            </div>
+        </div>
+    </div>
+
+    <main class="container mx-auto px-4 py-10 text-center">
+        <div id="loading" class="text-slate-500 py-10 animate-bounce">Supabase'e bağlanılıyor...</div>
+        <div id="grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 text-left"></div>
+    </main>
+
+    <script>
+        // Senin Bilgilerin
+        const SB_URL = 'https://fsvtzkgicgjxibeuxiwj.supabase.co'; 
+        const SB_KEY = 'sb_publishable_lTYLg6JIGt6VLGdaSgB90w_lloocsjQ';
+        const _supabase = supabase.createClient(SB_URL, SB_KEY);
+
+        // --- GÖRSEL OLUŞTURMA FONKSİYONU ---
+        function generateImage() {
+            const prompt = document.getElementById('img-prompt').value;
+            const resultDiv = document.getElementById('image-result');
+            
+            if(!prompt) return alert("Önce bir şeyler yazmalısın!");
+
+            resultDiv.innerHTML = '<div class="animate-spin text-4xl">🌀</div><p class="ml-4 font-bold">Görsel çiziliyor...</p>';
+            
+            // Pollinations API kullanımı (Bedava ve hızlı)
+            const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true`;
+            
+            // Görseli yükle
+            const img = new Image();
+            img.src = imageUrl;
+            img.onload = () => {
+                resultDiv.innerHTML = `<img src="${imageUrl}" class="w-full h-full object-cover ai-image" alt="AI Generated">`;
+            };
+        }
+
+        // --- SUPABASE VERİ ÇEKME ---
+        async function fetchPrompts() {
+            const { data, error } = await _supabase.from('prompts').select('*').order('created_at', { ascending: false });
+            if (error) { document.getElementById('loading').innerText = "Hata oluştu."; } 
+            else { document.getElementById('loading').classList.add('hidden'); render(data); }
+        }
+
+        // --- SUPABASE VERİ KAYDETME ---
+        async function saveToDB() {
+            const title = document.getElementById('newTitle').value;
+            const content = document.getElementById('newText').value;
+            if (!title || !content) return alert("Doldur buraları!");
+            const { error } = await _supabase.from('prompts').insert([{ title, content, category: 'Prompt' }]);
+            if (error) { alert("Hata: " + error.message); } 
+            else { document.getElementById('modal').classList.add('hidden'); fetchPrompts(); }
+        }
+
+        function render(data) {
+            const grid = document.getElementById('grid');
+            grid.innerHTML = data.map(p => `
+                <div class="glass p-6 rounded-3xl group shadow-xl">
+                    <h3 class="text-lg font-bold mb-2 text-indigo-300">${p.title}</h3>
+                    <p class="text-slate-400 text-sm mb-6 italic leading-relaxed">"${p.content}"</p>
+                    <button onclick="navigator.clipboard.writeText('${p.content.replace(/'/g, "\\'")}')" class="w-full bg-slate-800 text-slate-300 py-3 rounded-2xl font-bold hover:bg-indigo-600 transition">Kopyala</button>
+                </div>
+            `).join('');
+        }
+
+        fetchPrompts();
+    </script>
+</body>
+</html>
